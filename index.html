@@ -1,192 +1,901 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ZENIN // TERMINAL</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020a06">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="ZENIN // ACCESS — a two-stage CTF challenge. Solve both verification stages to unlock the flag.">
+<title>ZENIN // ACCESS — CTF CHALLENGE</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23020a06'/%3E%3Ctext x='8' y='44' font-family='monospace' font-size='34' font-weight='700' fill='%2300ff88'%3E%26gt%3B_%3C/text%3E%3C/svg%3E">
 
 <style>
-    * {
-        box-sizing: border-box;
-    }
+/* ==========================================================
+   ZENIN // ACCESS — design tokens
+   ========================================================== */
+:root {
+  --bg:        #020a06;
+  --panel:     rgba(2, 14, 9, 0.86);
+  --green:     #00ff88;
+  --green-dim: #12b86a;
+  --green-soft:#7cf0b8;
+  --line:      rgba(0, 255, 136, 0.35);
+  --red:       #ff4d6d;
+  --amber:     #ffd166;
+  --glow:      0 0 6px rgba(0, 255, 136, 0.55), 0 0 18px rgba(0, 255, 136, 0.25);
+  --mono:      "Courier New", Courier, "Lucida Console", monospace;
+}
 
-    body {
-        margin: 0;
-        background: #050807;
-        color: #00ff88;
-        font-family: "Courier New", monospace;
-        min-height: 100vh;
-        padding: 30px 15px;
-    }
+*, *::before, *::after { box-sizing: border-box; }
 
-    .container {
-        max-width: 650px;
-        margin: auto;
-    }
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--bg);
+}
 
-    header {
-        text-align: center;
-        margin: 40px 0;
-    }
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(0, 255, 136, 0.10), transparent 55%),
+    var(--bg);
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: 16px;
+  line-height: 1.6;
+  padding:
+    env(safe-area-inset-top)
+    env(safe-area-inset-right)
+    env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
 
-    h1 {
-        font-size: 30px;
-        text-shadow: 0 0 12px #00ff88;
-    }
+::selection { background: var(--green); color: #02130b; }
 
-    .subtitle {
-        color: #638c78;
-        font-size: 13px;
-    }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 
-    .terminal {
-        border: 1px solid #00ff88;
-        padding: 20px;
-        margin-bottom: 25px;
-        background: #080f0c;
-        box-shadow: 0 0 15px #00ff8815;
-    }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 
-    .challenge-title {
-        font-size: 18px;
-        margin-bottom: 15px;
-    }
+/* ==========================================================
+   Background layers: matrix rain, particles, CRT overlay
+   ========================================================== */
+#rain {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 0; pointer-events: none;
+  opacity: 0.26;
+  transition: opacity 1.6s ease;
+}
+body.won #rain { opacity: 0.5; }
 
-    .description {
-        color: #9ab5a5;
-        font-size: 13px;
-        margin-bottom: 20px;
-    }
+#fx {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 40; pointer-events: none;
+}
 
-    input {
-        width: 100%;
-        background: #020504;
-        border: 1px solid #176b43;
-        padding: 13px;
-        color: #00ff88;
-        outline: none;
-        font-family: inherit;
-        margin-bottom: 12px;
-    }
+.crt {
+  position: fixed; inset: 0; z-index: 50; pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,0.16) 3px),
+    radial-gradient(ellipse at center, transparent 62%, rgba(0,0,0,0.55) 100%);
+}
 
-    input:focus {
-        border-color: #00ff88;
-        box-shadow: 0 0 8px #00ff8840;
-    }
+/* ==========================================================
+   Layout
+   ========================================================== */
+.wrap {
+  position: relative; z-index: 1;
+  flex: 1;
+  width: 100%; max-width: 980px;
+  margin: 0 auto;
+  padding: 2.5rem 1rem 1.5rem;
+}
 
-    button {
-        width: 100%;
-        padding: 12px;
-        background: #00351d;
-        color: #00ff88;
-        border: 1px solid #00ff88;
-        font-family: inherit;
-        cursor: pointer;
-        transition: 0.2s;
-    }
+/* ---------- Header ---------- */
+.hero { text-align: center; margin-bottom: 2rem; }
+.hero > * { animation: boot 0.8s ease both; }
+.hero > :nth-child(2) { animation-delay: 0.10s; }
+.hero > :nth-child(3) { animation-delay: 0.22s; }
+.hero > :nth-child(4) { animation-delay: 0.34s; }
 
-    button:hover {
-        background: #00ff88;
-        color: #000;
-    }
+.status {
+  display: inline-flex; align-items: center; gap: 0.6rem;
+  margin: 0 0 1.25rem;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 0.8rem; letter-spacing: 0.2em;
+}
+.dot {
+  width: 0.55rem; height: 0.55rem; border-radius: 50%;
+  background: var(--green); box-shadow: 0 0 8px var(--green);
+  animation: pulse 1.8s ease-in-out infinite;
+}
 
-    .result {
-        margin-top: 15px;
-        font-size: 13px;
-        min-height: 18px;
-    }
+.glitch {
+  position: relative; display: inline-block;
+  margin: 0;
+  font-size: clamp(1.7rem, 7.4vw, 3.8rem);
+  line-height: 1.1; font-weight: 700; letter-spacing: 0.05em;
+  text-shadow: var(--glow);
+}
+.glitch::before, .glitch::after {
+  content: attr(data-text);
+  position: absolute; inset: 0;
+  opacity: 0; pointer-events: none;
+}
+.glitch::before { color: #00ffd0; animation: glitch 7s infinite; }
+.glitch::after  { color: #9dff00; animation: glitch 7s infinite 0.08s; }
 
-    .success {
-        color: #00ff88;
-    }
+.subtitle {
+  margin: 0.6rem 0 0;
+  padding-left: 0.5em; /* balances trailing letter-spacing so it centres optically */
+  font-size: clamp(0.95rem, 3.2vw, 1.2rem);
+  letter-spacing: 0.5em;
+  color: var(--green-dim);
+}
 
-    .error {
-        color: #ff4444;
-    }
+.instruction {
+  max-width: 46ch; margin: 1.4rem auto 0;
+  color: var(--green-soft);
+}
+.cursor {
+  display: inline-block; width: 0.6em; height: 1em; margin-left: 0.2em;
+  vertical-align: text-bottom; background: var(--green);
+  animation: blink 1.1s steps(1) infinite;
+}
 
-    footer {
-        text-align: center;
-        color: #456653;
-        font-size: 11px;
-        margin-top: 45px;
-    }
+/* ---------- Progress ---------- */
+.progress { max-width: 520px; margin: 0 auto 1.75rem; }
+.progress-top {
+  display: flex; justify-content: space-between;
+  margin-bottom: 0.45rem;
+  font-size: 0.85rem; letter-spacing: 0.18em; color: var(--green-dim);
+}
+.progress-top strong { color: var(--green); text-shadow: var(--glow); }
+.segs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.seg {
+  height: 0.65rem;
+  border: 1px solid var(--line);
+  background: rgba(0, 255, 136, 0.04);
+  transition: background 0.5s ease, box-shadow 0.5s ease;
+}
+.seg.on { background: var(--green); box-shadow: var(--glow); }
+
+/* ---------- Challenge cards ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  position: relative;
+  display: flex; flex-direction: column;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: inset 0 0 24px rgba(0, 255, 136, 0.05), 0 0 0 rgba(0, 255, 136, 0);
+  transition: border-color 0.4s ease, box-shadow 0.4s ease, background 0.4s ease;
+}
+.card::before, .card::after {
+  content: ""; position: absolute; width: 14px; height: 14px;
+  border: 2px solid var(--green); pointer-events: none;
+}
+.card::before { top: -2px;    left: -2px;  border-right: 0; border-bottom: 0; }
+.card::after  { bottom: -2px; right: -2px; border-left: 0;  border-top: 0; }
+.card:hover, .card:focus-within {
+  border-color: rgba(0, 255, 136, 0.7);
+  box-shadow: inset 0 0 24px rgba(0, 255, 136, 0.08), 0 0 18px rgba(0, 255, 136, 0.18);
+}
+.card.shake { animation: shake 0.45s ease; }
+
+.card-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 0.75rem; flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.card h2 {
+  margin: 0; font-size: 1.2rem; letter-spacing: 0.12em; text-shadow: var(--glow);
+}
+.tag {
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--line);
+  font-size: 0.72rem; letter-spacing: 0.16em; color: var(--green-dim);
+  transition: background 0.4s ease, color 0.4s ease;
+}
+.desc { margin: 0 0 1.25rem; color: var(--green-soft); }
+
+.entry { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: auto; }
+
+.field {
+  flex: 1 1 200px; min-width: 0;
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.55);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.field:focus-within { border-color: var(--green); box-shadow: var(--glow); }
+.prompt { color: var(--green-dim); user-select: none; }
+.field input {
+  flex: 1; min-width: 0;
+  padding: 0.8rem 0;
+  border: 0; outline: 0; background: transparent;
+  color: var(--green); caret-color: var(--green);
+  font: inherit; font-size: 1rem; /* 16px stops iOS from zooming on focus */
+}
+.field input::placeholder { color: rgba(0, 255, 136, 0.35); }
+.field input:disabled { -webkit-text-fill-color: var(--green); opacity: 0.85; }
+
+.btn {
+  min-height: 2.9rem; min-width: 9.5rem;
+  padding: 0.6rem 1.2rem;
+  border: 1px solid var(--green); border-radius: 0;
+  background: transparent; color: var(--green);
+  font: inherit; font-weight: 700; letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:hover:not(:disabled) { background: var(--green); color: #02130b; box-shadow: var(--glow); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.result {
+  min-height: 1.6em; margin: 0.9rem 0 0;
+  font-size: 0.95rem; font-weight: 700; letter-spacing: 0.14em;
+}
+.result.granted { color: var(--green); text-shadow: var(--glow); }
+.result.denied  { color: var(--red);   text-shadow: 0 0 10px rgba(255, 77, 109, 0.5); }
+.result.warn    { color: var(--amber); }
+
+.card.done {
+  border-color: var(--green);
+  background: linear-gradient(180deg, rgba(0, 255, 136, 0.08), var(--panel));
+  box-shadow: inset 0 0 40px rgba(0, 255, 136, 0.10), 0 0 22px rgba(0, 255, 136, 0.25);
+}
+.card.done .tag { background: var(--green); border-color: var(--green); color: #02130b; font-weight: 700; }
+
+/* ---------- Victory ---------- */
+.victory {
+  position: relative; overflow: hidden;
+  margin-top: 2rem;
+  padding: clamp(1.5rem, 5vw, 3rem) clamp(1rem, 4vw, 2.5rem);
+  text-align: center;
+  scroll-margin-top: 1rem;
+  border: 1px solid var(--green);
+  background: rgba(2, 14, 9, 0.92);
+  box-shadow: 0 0 40px rgba(0, 255, 136, 0.25), inset 0 0 60px rgba(0, 255, 136, 0.08);
+}
+.victory[hidden] { display: none; }
+.victory.show { animation: reveal 1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.victory.show::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+  background: linear-gradient(90deg, transparent, #b8ffe0, transparent);
+  box-shadow: 0 0 18px 4px var(--green);
+  pointer-events: none;
+  animation: sweep 1.4s ease-in 0.1s 1 both;
+}
+.victory-title {
+  margin: 0; font-size: clamp(1.6rem, 6.5vw, 3rem);
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 8px var(--green), 0 0 26px rgba(0, 255, 136, 0.6);
+}
+.victory-title:focus { outline: none; }
+.victory-msg { max-width: 48ch; margin: 0.75rem auto 0; color: var(--green-soft); }
+
+.log {
+  max-width: 420px; min-height: 5.6em;
+  margin: 1.25rem auto 0; padding: 0.6rem 1rem;
+  text-align: left; font: inherit; font-size: 0.85rem; line-height: 1.6;
+  color: var(--green-dim);
+  border-left: 2px solid var(--line);
+  white-space: pre-wrap; word-break: break-word;
+}
+
+.flag-box {
+  display: inline-block; max-width: 100%;
+  margin: 1.25rem 0 1.5rem;
+  padding: 1rem clamp(1rem, 4vw, 2.25rem);
+  border: 1px dashed var(--green);
+  background: rgba(0, 0, 0, 0.55);
+}
+.flag {
+  display: block; min-height: 1.2em;
+  font-size: clamp(1.4rem, 7vw, 2.8rem);
+  font-weight: 700; letter-spacing: 0.06em;
+  color: var(--green);
+  word-break: break-all;
+  user-select: all; -webkit-user-select: all;
+  text-shadow: 0 0 6px #00ff88, 0 0 16px #00ff88, 0 0 36px rgba(0, 255, 136, 0.7);
+  animation: flagGlow 2.4s ease-in-out infinite;
+}
+.btn-big { min-width: 12rem; min-height: 3.2rem; font-size: 1.05rem; }
+
+.copy-msg {
+  min-height: 1.6em; margin: 0.9rem 0 0;
+  font-weight: 700; letter-spacing: 0.14em;
+}
+.copy-msg.ok   { color: var(--green); text-shadow: var(--glow); animation: pop 0.4s ease; }
+.copy-msg.fail { color: var(--red); }
+
+/* ---------- Footer ---------- */
+.foot {
+  position: relative; z-index: 1;
+  margin-top: 2rem; padding: 1.25rem 1rem 1.5rem;
+  text-align: center;
+  border-top: 1px solid var(--line);
+  background: rgba(2, 10, 6, 0.88);
+  font-size: 0.78rem; letter-spacing: 0.18em; color: var(--green-dim);
+}
+.foot p { margin: 0.15rem 0; }
+.foot .brand { color: var(--green); font-weight: 700; }
+
+.noscript { text-align: center; color: var(--amber); }
+
+/* ==========================================================
+   Animations
+   ========================================================== */
+@keyframes boot   { from { opacity: 0; } 40% { opacity: 0.6; } 55% { opacity: 0.2; } to { opacity: 1; } }
+@keyframes pulse  { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+@keyframes blink  { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes shake  {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); } 40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); } 80% { transform: translateX(3px); }
+}
+@keyframes glitch {
+  0%, 92%, 100% { opacity: 0; transform: none; clip-path: inset(0 0 0 0); }
+  93% { opacity: 0.9; transform: translate(-3px, 0); clip-path: inset(10% 0 60% 0); }
+  95% { opacity: 0.9; transform: translate(3px, 0);  clip-path: inset(55% 0 15% 0); }
+  97% { opacity: 0.9; transform: translate(-2px, 0); clip-path: inset(30% 0 40% 0); }
+  99% { opacity: 0; }
+}
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); filter: blur(8px); }
+  to   { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes sweep  { from { top: 0; opacity: 1; } to { top: 100%; opacity: 0; } }
+@keyframes flagGlow {
+  0%, 100% { text-shadow: 0 0 6px #00ff88, 0 0 16px #00ff88, 0 0 36px rgba(0, 255, 136, 0.7); }
+  50%      { text-shadow: 0 0 10px #00ff88, 0 0 28px #00ff88, 0 0 64px rgba(0, 255, 136, 0.95); }
+}
+@keyframes pop { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* ==========================================================
+   Responsive
+   ========================================================== */
+@media (max-width: 480px) {
+  .wrap { padding-top: 1.75rem; }
+  .card { padding: 1rem; }
+  .btn  { flex: 1 1 100%; }
+  .subtitle { letter-spacing: 0.35em; padding-left: 0.35em; }
+  .foot { letter-spacing: 0.1em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
 </style>
 </head>
 
 <body>
+<canvas id="rain" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="crt" aria-hidden="true"></div>
 
-<div class="container">
+<main class="wrap">
 
-    <header>
-        <h1>[ ZENIN // ACCESS ]</h1>
-        <p class="subtitle">UNAUTHORIZED ACCESS IS PROHIBITED</p>
-        <p class="subtitle">TWO CHALLENGES // ONE OBJECTIVE</p>
-    </header>
+  <!-- ===== Header ===== -->
+  <header class="hero">
+    <p class="status"><span class="dot" aria-hidden="true"></span>SYSTEM ONLINE</p>
+    <h1 class="glitch" data-text="ZENIN // ACCESS">ZENIN // ACCESS</h1>
+    <p class="subtitle">CTF CHALLENGE</p>
+    <p class="instruction">Complete both challenges to unlock the flag.<span class="cursor" aria-hidden="true"></span></p>
+  </header>
 
-    <div class="terminal">
-        <div class="challenge-title">> CHALLENGE_01</div>
+  <noscript><p class="noscript">JavaScript is required to run this challenge.</p></noscript>
 
-        <p class="description">
-            First verification stage.<br>
-            Enter the correct answer to proceed.
-        </p>
-
-        <input type="text" id="answer1"
-        placeholder="Enter answer..." autocomplete="off">
-
-        <button onclick="checkAnswer(1)">[ SUBMIT ]</button>
-
-        <div class="result" id="result1"></div>
+  <!-- ===== Progress ===== -->
+  <section class="progress" aria-label="Challenge progress">
+    <div class="progress-top">
+      <span>PROGRESS</span>
+      <strong id="progressText" aria-live="polite">0/2</strong>
     </div>
-
-    <div class="terminal">
-        <div class="challenge-title">> CHALLENGE_02</div>
-
-        <p class="description">
-            Second verification stage.<br>
-            Enter the correct answer to proceed.
-        </p>
-
-        <input type="text" id="answer2"
-        placeholder="Enter answer..." autocomplete="off">
-
-        <button onclick="checkAnswer(2)">[ SUBMIT ]</button>
-
-        <div class="result" id="result2"></div>
+    <div class="segs" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0" aria-label="Challenges completed">
+      <div class="seg"></div>
+      <div class="seg"></div>
     </div>
+  </section>
 
-    <footer>
-        SYSTEM STATUS: ONLINE<br>
-        ZENIN // CSI
-    </footer>
+  <!-- ===== Challenges ===== -->
+  <section class="grid" aria-label="Challenges">
 
-</div>
+    <article class="card" data-id="1">
+      <div class="card-head">
+        <h2>CHALLENGE_01</h2>
+        <span class="tag">PENDING</span>
+      </div>
+      <p class="desc">First verification stage. Enter the correct answer to proceed.</p>
+      <form class="entry" autocomplete="off" novalidate>
+        <label class="sr-only" for="answer1">Answer for CHALLENGE_01</label>
+        <div class="field">
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="answer1" type="text" placeholder="enter answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        </div>
+        <button class="btn" type="submit">[ SUBMIT ]</button>
+      </form>
+      <p class="result" role="status" aria-live="polite"></p>
+    </article>
+
+    <article class="card" data-id="2">
+      <div class="card-head">
+        <h2>CHALLENGE_02</h2>
+        <span class="tag">PENDING</span>
+      </div>
+      <p class="desc">Second verification stage. Enter the correct answer to proceed.</p>
+      <form class="entry" autocomplete="off" novalidate>
+        <label class="sr-only" for="answer2">Answer for CHALLENGE_02</label>
+        <div class="field">
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="answer2" type="text" placeholder="enter answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        </div>
+        <button class="btn" type="submit">[ SUBMIT ]</button>
+      </form>
+      <p class="result" role="status" aria-live="polite"></p>
+    </article>
+
+  </section>
+
+  <!-- ===== Victory (hidden until both challenges are solved) ===== -->
+  <section class="victory" id="victory" hidden aria-labelledby="victoryTitle">
+    <h2 class="victory-title" id="victoryTitle" tabindex="-1">CONGRATULATIONS!</h2>
+    <p class="victory-msg">You successfully completed all challenges. Your skills have been verified.</p>
+    <pre class="log" id="log" aria-hidden="true"></pre>
+    <div class="flag-box">
+      <code class="flag" id="flag" aria-busy="true"></code>
+    </div>
+    <div>
+      <button class="btn btn-big" id="copyBtn" type="button">[ COPY FLAG ]</button>
+      <p class="copy-msg" id="copyMsg" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <p class="brand">ZENIN // CSI</p>
+  <p>SYSTEM STATUS: ONLINE</p>
+  <p>UNAUTHORIZED ACCESS IS PROHIBITED</p>
+</footer>
 
 <script>
-function checkAnswer(challenge) {
+(function () {
+  'use strict';
 
-    const answers = {
-        1: "cS1",
-        2: "CSI"
+  /* ========================================================
+     Configuration
+     The page is static, so answers are stored as salted
+     SHA-256 hashes and the flag as an encrypted blob that can
+     only be unlocked with both correct answers. Nothing
+     sensitive appears in plain text in the source.
+     ======================================================== */
+  var SALT  = 'zenin::';
+  var CHECK = {
+    '1': '42959357c3a6fa0e1bc4cdc856f9c6438a7b3945e3de31654f5b13e988ccd34c',
+    '2': '94e7e6a6caa62f41d752404d9bc9a90535f68949a4f0134d1820224d37174949'
+  };
+  var FLAG_BLOB = 'IWd+TmwrZjozeCwYHg==';
+  var TOTAL = 2;
+
+  var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /* ========================================================
+     SHA-256 (synchronous, no dependencies, works on file://)
+     ======================================================== */
+  var sha256 = (function () {
+    var K = new Uint32Array([
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ]);
+    function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+
+    return function (message) {
+      var bytes = new TextEncoder().encode(message);
+      var len = bytes.length;
+      var padLen = ((len + 9 + 63) >> 6) << 6;
+      var buf = new Uint8Array(padLen);
+      buf.set(bytes);
+      buf[len] = 0x80;
+      var view = new DataView(buf.buffer);
+      view.setUint32(padLen - 8, Math.floor((len * 8) / 0x100000000));
+      view.setUint32(padLen - 4, (len * 8) >>> 0);
+
+      var h = new Uint32Array([
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+      ]);
+      var w = new Uint32Array(64);
+
+      for (var off = 0; off < padLen; off += 64) {
+        var i;
+        for (i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+        for (i = 16; i < 64; i++) {
+          var s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+          var s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+          w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+        }
+        var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+        for (i = 0; i < 64; i++) {
+          var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+          var ch = (e & f) ^ (~e & g);
+          var t1 = (hh + S1 + ch + K[i] + w[i]) >>> 0;
+          var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+          var maj = (a & b) ^ (a & c) ^ (b & c);
+          var t2 = (S0 + maj) >>> 0;
+          hh = g; g = f; f = e; e = (d + t1) >>> 0;
+          d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+        }
+        h[0] += a; h[1] += b; h[2] += c; h[3] += d;
+        h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+      }
+      return Array.prototype.map.call(h, function (x) {
+        return ('00000000' + x.toString(16)).slice(-8);
+      }).join('');
     };
+  })();
 
-    const input = document.getElementById("answer" + challenge);
-    const result = document.getElementById("result" + challenge);
-
-    if (input.value.trim() === answers[challenge]) {
-
-        result.textContent = "> ACCESS GRANTED ✓";
-        result.className = "result success";
-
-    } else {
-
-        result.textContent = "> ACCESS DENIED ✗";
-        result.className = "result error";
-
+  function unlockFlag(a1, a2) {
+    var key = sha256(SALT + 'flag:' + a1 + '|' + a2);
+    var raw = atob(FLAG_BLOB);
+    var out = '';
+    for (var i = 0; i < raw.length; i++) {
+      out += String.fromCharCode(raw.charCodeAt(i) ^ key.charCodeAt(i % key.length));
     }
-}
-</script>
+    return out;
+  }
 
+  /* ========================================================
+     State & elements
+     ======================================================== */
+  var answers = {};
+  var won = false;
+  var flagValue = '';
+
+  var progressText = $('#progressText');
+  var progressBar  = $('#progressBar');
+  var segs         = progressBar.querySelectorAll('.seg');
+  var victory      = $('#victory');
+  var logEl        = $('#log');
+  var flagEl       = $('#flag');
+  var copyBtn      = $('#copyBtn');
+  var copyMsg      = $('#copyMsg');
+
+  function solvedCount() { return Object.keys(answers).length; }
+
+  function updateProgress() {
+    var n = solvedCount();
+    progressText.textContent = n + '/' + TOTAL;
+    progressBar.setAttribute('aria-valuenow', String(n));
+    for (var i = 0; i < segs.length; i++) segs[i].classList.toggle('on', i < n);
+  }
+
+  function say(el, kind, text) {
+    el.className = 'result ' + kind;
+    el.textContent = text;
+  }
+
+  /* ========================================================
+     Challenge handling (Enter key works via native form submit)
+     ======================================================== */
+  Array.prototype.forEach.call(document.querySelectorAll('.card'), function (card) {
+    var id     = card.getAttribute('data-id');
+    var form   = $('form', card);
+    var input  = $('input', card);
+    var button = $('button', card);
+    var result = $('.result', card);
+    var tag    = $('.tag', card);
+
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (card.classList.contains('done')) return;
+
+      var value = input.value.trim();
+      if (!value) {
+        say(result, 'warn', 'ENTER AN ANSWER FIRST');
+        input.focus();
+        return;
+      }
+
+      // Case-sensitive comparison on the exact (trimmed) input.
+      if (sha256(SALT + id + ':' + value) === CHECK[id]) {
+        answers[id] = value;
+        card.classList.add('done');
+        tag.textContent = 'COMPLETED ✓';
+        input.disabled = true;
+        button.disabled = true;
+        say(result, 'granted', 'ACCESS GRANTED ✓');
+        updateProgress();
+        if (solvedCount() === TOTAL) setTimeout(showVictory, 900);
+      } else {
+        say(result, 'denied', 'ACCESS DENIED ✗');
+        card.classList.remove('shake');
+        void card.offsetWidth; // restart the animation
+        card.classList.add('shake');
+        input.select();
+      }
+    });
+  });
+
+  /* ========================================================
+     Victory sequence
+     ======================================================== */
+  var LINES = [
+    '> CHALLENGE_01 ... VERIFIED',
+    '> CHALLENGE_02 ... VERIFIED',
+    '> DECRYPTING FLAG ... DONE'
+  ];
+  var CHAR_MS = 12, LINE_PAUSE = 200;
+
+  function typeLines() {
+    return new Promise(function (resolve) {
+      var li = 0, ci = 0;
+      logEl.textContent = '';
+      (function tick() {
+        if (li >= LINES.length) return resolve();
+        var line = LINES[li];
+        if (ci < line.length) {
+          logEl.textContent += line.charAt(ci++);
+          setTimeout(tick, CHAR_MS);
+        } else {
+          logEl.textContent += '\n';
+          li++; ci = 0;
+          setTimeout(tick, LINE_PAUSE);
+        }
+      })();
+    });
+  }
+
+  // Random glyphs that lock into the real text from left to right.
+  function scramble(el, finalText, duration, delay) {
+    var glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789{}<>/\\#$%&*!?';
+    var begin = performance.now() + delay;
+    return new Promise(function (resolve) {
+      (function frame(now) {
+        var t = Math.min(1, Math.max(0, (now - begin) / duration));
+        var locked = Math.floor(t * finalText.length);
+        var out = '';
+        for (var i = 0; i < finalText.length; i++) {
+          out += i < locked ? finalText.charAt(i) : glyphs.charAt(Math.floor(Math.random() * glyphs.length));
+        }
+        el.textContent = out;
+        if (t < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          el.textContent = finalText;
+          resolve();
+        }
+      })(performance.now());
+    });
+  }
+
+  function showVictory() {
+    if (won) return;
+    won = true;
+
+    flagValue = unlockFlag(answers['1'], answers['2']);
+
+    victory.hidden = false;
+    document.body.classList.add('won');
+    void victory.offsetWidth;
+    victory.classList.add('show');
+
+    setTimeout(function () {
+      if (victory.scrollIntoView) {
+        victory.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      }
+      $('#victoryTitle').focus({ preventScroll: true });
+    }, 150);
+
+    if (reduceMotion) {
+      logEl.textContent = LINES.join('\n');
+      flagEl.textContent = flagValue;
+      flagEl.setAttribute('aria-busy', 'false');
+      return;
+    }
+
+    burstAt(window.innerWidth / 2, window.innerHeight * 0.35, 60);
+
+    var logMs = 0;
+    LINES.forEach(function (l) { logMs += l.length * CHAR_MS + LINE_PAUSE; });
+    var scrambled = scramble(flagEl, flagValue, 1000, logMs + 150);
+
+    typeLines().then(function () { return scrambled; }).then(function () {
+      flagEl.setAttribute('aria-busy', 'false');
+      var r = flagEl.getBoundingClientRect();
+      burstAt(r.left + r.width / 2, r.top + r.height / 2, 130);
+      return wait(700);
+    }).then(function () {
+      var r = flagEl.getBoundingClientRect();
+      burstAt(r.left + r.width / 2, r.top + r.height / 2, 70);
+    });
+  }
+
+  /* ========================================================
+     Copy to clipboard
+     ======================================================== */
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:-1000px;left:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  copyBtn.addEventListener('click', function () {
+    if (!flagValue) return;
+    copyText(flagValue).then(function (ok) {
+      copyMsg.className = 'copy-msg';
+      void copyMsg.offsetWidth;
+      if (ok) {
+        copyMsg.className = 'copy-msg ok';
+        copyMsg.textContent = 'FLAG COPIED SUCCESSFULLY!';
+        if (!reduceMotion) {
+          var r = copyBtn.getBoundingClientRect();
+          burstAt(r.left + r.width / 2, r.top + r.height / 2, 30);
+        }
+      } else {
+        copyMsg.className = 'copy-msg fail';
+        copyMsg.textContent = 'COPY FAILED — SELECT THE FLAG MANUALLY';
+      }
+    });
+  });
+
+  /* ========================================================
+     Particle bursts (victory)
+     ======================================================== */
+  var fx = $('#fx');
+  var fctx = fx.getContext ? fx.getContext('2d') : null;
+  var parts = [];
+  var fxRunning = false;
+
+  function sizeFx() {
+    if (!fctx) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    fx.width = Math.round(window.innerWidth * dpr);
+    fx.height = Math.round(window.innerHeight * dpr);
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  sizeFx();
+  window.addEventListener('resize', sizeFx);
+
+  function burstAt(x, y, count) {
+    if (!fctx || reduceMotion) return;
+    var chars = '01{}<>/#$%ZENIN';
+    if (window.innerWidth < 600) count = Math.round(count * 0.6);
+    for (var i = 0; i < count; i++) {
+      var angle = Math.random() * Math.PI * 2;
+      var speed = 2 + Math.random() * 7;
+      parts.push({
+        x: x, y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 3,
+        life: 1,
+        decay: 0.008 + Math.random() * 0.01,
+        size: 12 + Math.random() * 10,
+        ch: chars.charAt(Math.floor(Math.random() * chars.length)),
+        hot: Math.random() > 0.8
+      });
+    }
+    if (!fxRunning) { fxRunning = true; requestAnimationFrame(fxLoop); }
+  }
+
+  function fxLoop() {
+    fctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    parts = parts.filter(function (p) { return p.life > 0; });
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      p.vy += 0.14; p.vx *= 0.992;
+      p.x += p.vx;  p.y += p.vy;
+      p.life -= p.decay;
+      fctx.globalAlpha = Math.max(p.life, 0);
+      fctx.font = p.size + 'px "Courier New", monospace';
+      fctx.fillStyle = p.hot ? '#d9ffec' : '#00ff88';
+      fctx.fillText(p.ch, p.x, p.y);
+    }
+    fctx.globalAlpha = 1;
+    if (parts.length) {
+      requestAnimationFrame(fxLoop);
+    } else {
+      fxRunning = false;
+      fctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+  }
+
+  /* ========================================================
+     Matrix rain (kept faint so text stays readable)
+     ======================================================== */
+  (function matrixRain() {
+    var canvas = $('#rain');
+    var ctx = canvas.getContext ? canvas.getContext('2d') : null;
+    if (!ctx || reduceMotion) return;
+
+    var glyphs = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ZENIN<>{}/\\#$%';
+    var size = 16, w = 0, h = 0, cols = 0, drops = [], lastW = 0, last = 0;
+
+    function resize() {
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth; h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#020a06';
+      ctx.fillRect(0, 0, w, h);
+      // Only rebuild the columns when the width changes (mobile URL bars change height only).
+      if (w !== lastW) {
+        lastW = w;
+        cols = Math.ceil(w / size);
+        drops = [];
+        for (var i = 0; i < cols; i++) drops.push(Math.floor(Math.random() * -(h / size)));
+      }
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    function draw(t) {
+      requestAnimationFrame(draw);
+      if (t - last < 50) return; // ~20 fps keeps it calm and light on batteries
+      last = t;
+      ctx.fillStyle = 'rgba(2, 10, 6, 0.12)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.font = size + 'px "Courier New", monospace';
+      for (var i = 0; i < cols; i++) {
+        var ch = glyphs.charAt(Math.floor(Math.random() * glyphs.length));
+        var x = i * size, y = drops[i] * size;
+        ctx.fillStyle = Math.random() > 0.975 ? '#c8ffe6' : '#00ff88';
+        ctx.fillText(ch, x, y);
+        if (y > h && Math.random() > 0.975) drops[i] = 0;
+        drops[i]++;
+      }
+    }
+    requestAnimationFrame(draw);
+  })();
+
+  updateProgress();
+})();
+</script>
 </body>
 </html>
