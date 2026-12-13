@@ -5,7 +5,7 @@
   const SUPABASE_URL =
     "https://gznkhobtkykspuqntzpq.supabase.co";
 
-  const SUPABASE_KEY = "YOUR_PUBLISHABLE_KEY";
+  const SUPABASE_KEY = "sb_publishable_8HXlC6kFjVUrlMYiLOkYeQ_14DCupTp";
 
   const FLAG_SESSION_KEY = "zenin_ctf_session";
 
