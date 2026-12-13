@@ -673,8 +673,7 @@ body.won #rain { opacity: 0.5; }
     ];
 
     if (reduceMotion) {
-      log.textContent = lines.join("
-");
+      log.textContent = lines.join("\n");
       flagElement.textContent = flagValue;
       flagElement.setAttribute("aria-busy", "false");
     } else {
@@ -718,8 +717,7 @@ body.won #rain { opacity: 0.5; }
           log.textContent += line[charIndex++];
           setTimeout(tick, 15);
         } else {
-          log.textContent += "
-";
+          log.textContent += "\n";
           lineIndex++;
           charIndex = 0;
           setTimeout(tick, 200);
