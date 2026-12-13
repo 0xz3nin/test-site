@@ -484,24 +484,61 @@ body.won #rain { opacity: 0.5; }
 (function () {
   "use strict";
 
+  /* ========================================================
+     Configuration
+     ======================================================== */
   const SUPABASE_URL = "https://gznkhobtkykspuqntzpq.supabase.co";
-  const SUPABASE_KEY = "sb_publishable_8HXlC6kFjVUrlMYiLOkYeQ_14DCupTp";
-  const FLAG_SESSION_KEY = "zenin_ctf_session";
+  const SUPABASE_KEY = "sb_publishable_8HXlC6kFjVUrlMYiLOkYeQ_14DCupTp"; // publishable key: safe in public code
+  const FUNCTION_URL = SUPABASE_URL + "/functions/v1/check-challenge";
+  const SESSION_KEY = "zenin_ctf_session";
+  const REQUEST_TIMEOUT_MS = 12000;
 
-  const reduceMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)"
-  ).matches;
+  const UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-  // Create a persistent visitor session.
-  let sessionId = localStorage.getItem(FLAG_SESSION_KEY);
+  const reduceMotion = !!(
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 
-  if (!sessionId) {
-    sessionId = crypto.randomUUID();
-    localStorage.setItem(FLAG_SESSION_KEY, sessionId);
+  /* ========================================================
+     Visitor session (never crashes if storage/crypto is limited)
+     ======================================================== */
+  function uuidv4() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    const bytes = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant
+    const h = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return (
+      h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" +
+      h.slice(16, 20) + "-" + h.slice(20)
+    );
   }
 
-  const $ = (selector, root = document) =>
-    root.querySelector(selector);
+  function getSessionId() {
+    let id = null;
+    try { id = localStorage.getItem(SESSION_KEY); } catch { /* storage blocked */ }
+    if (!id || !UUID_RE.test(id)) {
+      id = uuidv4();
+      try { localStorage.setItem(SESSION_KEY, id); } catch { /* storage blocked */ }
+    }
+    return id;
+  }
+
+  const sessionId = getSessionId();
+
+  /* ========================================================
+     Elements & state
+     ======================================================== */
+  const $ = (selector, root = document) => root.querySelector(selector);
 
   const progressText = $("#progressText");
   const progressBar = $("#progressBar");
@@ -516,25 +553,19 @@ body.won #rain { opacity: 0.5; }
 
   let flagValue = "";
   let won = false;
-  let completed = { 1: false, 2: false };
+  const completed = { 1: false, 2: false };
 
   function updateProgress() {
-    const count =
-      Number(completed[1]) + Number(completed[2]);
-
+    const count = Number(completed[1]) + Number(completed[2]);
     progressText.textContent = count + "/2";
     progressBar.setAttribute("aria-valuenow", String(count));
-
     segments.forEach((segment, index) => {
       segment.classList.toggle("on", index < count);
     });
   }
 
   function markCompleted(id) {
-    const card = document.querySelector(
-      `.card[data-id="${id}"]`
-    );
-
+    const card = document.querySelector('.card[data-id="' + id + '"]');
     if (!card) return;
 
     card.classList.add("done");
@@ -547,17 +578,21 @@ body.won #rain { opacity: 0.5; }
     if (tag) tag.textContent = "COMPLETED ✓";
     if (input) input.disabled = true;
     if (button) button.disabled = true;
-
     if (result) {
       result.className = "result granted";
       result.textContent = "ACCESS GRANTED ✓";
     }
   }
 
+  /* ========================================================
+     Server check
+     ======================================================== */
   async function checkAnswer(challenge, answer) {
-    const response = await fetch(
-      `${SUPABASE_URL}/functions/v1/check-challenge`,
-      {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(FUNCTION_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -565,28 +600,41 @@ body.won #rain { opacity: 0.5; }
         },
         body: JSON.stringify({
           challenge: Number(challenge),
-          answer,
+          answer: answer,
           session_id: sessionId
-        })
+        }),
+        signal: controller.signal
+      });
+
+      let data = null;
+      try { data = await response.json(); } catch { /* body was not JSON */ }
+
+      if (!response.ok || !data) {
+        const err = new Error(
+          (data && (data.error || data.message)) || "HTTP " + response.status
+        );
+        err.status = response.status;
+        throw err;
       }
-    );
 
-    let data;
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error("The server returned an invalid response.");
+      return data;
+    } finally {
+      clearTimeout(timer);
     }
-
-    if (!response.ok) {
-      throw new Error(data.error || "Server error");
-    }
-
-    return data;
   }
 
-  // Challenge submission.
-  document.querySelectorAll(".card").forEach(card => {
+  // Server/network problems are shown in amber with a reason,
+  // so they can't be mistaken for a wrong answer (red).
+  function describeError(error) {
+    if (error && error.name === "AbortError") return "> SERVER TIMEOUT — TRY AGAIN";
+    if (error && error.status) return "> SERVER ERROR (HTTP " + error.status + ")";
+    return "> NETWORK ERROR — CHECK CONSOLE";
+  }
+
+  /* ========================================================
+     Challenge submission (Enter key = native form submit)
+     ======================================================== */
+  document.querySelectorAll(".card").forEach((card) => {
     const id = card.dataset.id;
     const form = $("form", card);
     const input = $("input", card);
@@ -595,7 +643,7 @@ body.won #rain { opacity: 0.5; }
 
     if (!form || !input || !button || !result) return;
 
-    form.addEventListener("submit", async event => {
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
 
       if (completed[id] || button.disabled) return;
@@ -619,7 +667,7 @@ body.won #rain { opacity: 0.5; }
         completed[1] = Boolean(data.challenge_1);
         completed[2] = Boolean(data.challenge_2);
 
-        [1, 2].forEach(number => {
+        [1, 2].forEach((number) => {
           if (completed[number]) markCompleted(number);
         });
 
@@ -642,11 +690,11 @@ body.won #rain { opacity: 0.5; }
 
         if (data.completed && data.flag) {
           flagValue = data.flag;
-          showVictory();
+          setTimeout(showVictory, 700);
         }
       } catch (error) {
-        result.className = "result denied";
-        result.textContent = "> CONNECTION ERROR — TRY AGAIN";
+        result.className = "result warn";
+        result.textContent = describeError(error);
         console.error("Challenge verification failed:", error);
       } finally {
         button.disabled = Boolean(completed[id]);
@@ -654,52 +702,11 @@ body.won #rain { opacity: 0.5; }
     });
   });
 
-  // Victory screen.
-  function showVictory() {
-    if (won || !flagValue) return;
-
-    won = true;
-    victory.hidden = false;
-    document.body.classList.add("won");
-
-    void victory.offsetWidth;
-    victory.classList.add("show");
-
-    const lines = [
-      "> CHALLENGE_01 ... VERIFIED",
-      "> CHALLENGE_02 ... VERIFIED",
-      "> ALL CHALLENGES COMPLETED",
-      "> FLAG AUTHORIZED ... DONE"
-    ];
-
-    if (reduceMotion) {
-      log.textContent = lines.join("\n");
-      flagElement.textContent = flagValue;
-      flagElement.setAttribute("aria-busy", "false");
-    } else {
-      typeLines(lines).then(() => {
-        flagElement.textContent = flagValue;
-        flagElement.setAttribute("aria-busy", "false");
-        burstAt(
-          window.innerWidth / 2,
-          window.innerHeight / 2,
-          100
-        );
-      });
-    }
-
-    setTimeout(() => {
-      victory.scrollIntoView({
-        behavior: reduceMotion ? "auto" : "smooth",
-        block: "center"
-      });
-      victoryTitle.focus({ preventScroll: true });
-    }, 150);
-  }
-
-  // Terminal typing animation.
+  /* ========================================================
+     Victory screen
+     ======================================================== */
   function typeLines(lines) {
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
       let lineIndex = 0;
       let charIndex = 0;
 
@@ -728,109 +735,169 @@ body.won #rain { opacity: 0.5; }
     });
   }
 
-  // Copy flag.
+  function showVictory() {
+    if (won || !flagValue) return;
+
+    won = true;
+    victory.hidden = false;
+    document.body.classList.add("won");
+
+    void victory.offsetWidth;
+    victory.classList.add("show");
+
+    const lines = [
+      "> CHALLENGE_01 ... VERIFIED",
+      "> CHALLENGE_02 ... VERIFIED",
+      "> ALL CHALLENGES COMPLETED",
+      "> FLAG AUTHORIZED ... DONE"
+    ];
+
+    if (reduceMotion) {
+      log.textContent = lines.join("\n");
+      flagElement.textContent = flagValue;
+      flagElement.setAttribute("aria-busy", "false");
+    } else {
+      typeLines(lines).then(() => {
+        flagElement.textContent = flagValue;
+        flagElement.setAttribute("aria-busy", "false");
+        burstAt(window.innerWidth / 2, window.innerHeight / 2, 100);
+      });
+    }
+
+    setTimeout(() => {
+      if (victory.scrollIntoView) {
+        victory.scrollIntoView({
+          behavior: reduceMotion ? "auto" : "smooth",
+          block: "center"
+        });
+      }
+      victoryTitle.focus({ preventScroll: true });
+    }, 150);
+  }
+
+  /* ========================================================
+     Copy flag (clipboard API with a fallback for older browsers)
+     ======================================================== */
+  function legacyCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:-1000px;left:0;opacity:0;";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+
+    document.body.removeChild(ta);
+    return ok;
+  }
+
   async function copyFlag() {
     if (!flagValue) return;
 
-    try {
-      await navigator.clipboard.writeText(flagValue);
+    let ok = false;
+
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(flagValue);
+        ok = true;
+      } catch { ok = legacyCopy(flagValue); }
+    } else {
+      ok = legacyCopy(flagValue);
+    }
+
+    if (ok) {
       copyMsg.className = "copy-msg ok";
       copyMsg.textContent = "FLAG COPIED SUCCESSFULLY!";
-
-      burstAt(
-        window.innerWidth / 2,
-        window.innerHeight / 2,
-        30
-      );
-    } catch {
+      burstAt(window.innerWidth / 2, window.innerHeight / 2, 30);
+    } else {
       copyMsg.className = "copy-msg fail";
-      copyMsg.textContent =
-        "COPY FAILED — SELECT THE FLAG MANUALLY";
+      copyMsg.textContent = "COPY FAILED — SELECT THE FLAG MANUALLY";
     }
   }
 
   copyBtn.addEventListener("click", copyFlag);
 
-  // Matrix rain.
+  /* ========================================================
+     Matrix rain (faint, ~20 fps)
+     ======================================================== */
   (function matrixRain() {
     const canvas = $("#rain");
-    const ctx = canvas.getContext("2d");
+    const rainCtx = canvas.getContext ? canvas.getContext("2d") : null;
+    if (!rainCtx || reduceMotion) return;
 
-    const chars =
-      "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ{}<>/";
-
+    const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ{}<>/";
     const size = 16;
-    let width, height, columns, drops;
+    let width = 0, height = 0, columns = 0, drops = [], lastWidth = 0, lastFrame = 0;
 
     function resize() {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      width = innerWidth;
-      height = innerHeight;
+      width = window.innerWidth;
+      height = window.innerHeight;
 
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      rainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      columns = Math.ceil(width / size);
-      drops = Array.from(
-        { length: columns },
-        () => Math.random() * -height / size
-      );
+      // Rebuild columns only when the width changes
+      // (mobile URL bars resize the height constantly).
+      if (width !== lastWidth) {
+        lastWidth = width;
+        columns = Math.ceil(width / size);
+        drops = Array.from({ length: columns }, () => Math.random() * -height / size);
+      }
     }
 
     resize();
-    addEventListener("resize", resize);
+    window.addEventListener("resize", resize);
 
-    if (reduceMotion) return;
-
-    function draw() {
-      ctx.fillStyle = "rgba(2,10,6,0.12)";
-      ctx.fillRect(0, 0, width, height);
-      ctx.font = size + "px monospace";
-
-      drops.forEach((drop, i) => {
-        const char = chars[
-          Math.floor(Math.random() * chars.length)
-        ];
-
-        ctx.fillStyle = "#00ff88";
-        ctx.fillText(char, i * size, drop * size);
-
-        if (drop * size > height && Math.random() > 0.975) {
-          drops[i] = 0;
-        }
-
-        drops[i]++;
-      });
-
+    function draw(time) {
       requestAnimationFrame(draw);
+      if (time - lastFrame < 50) return;
+      lastFrame = time;
+
+      rainCtx.fillStyle = "rgba(2,10,6,0.12)";
+      rainCtx.fillRect(0, 0, width, height);
+      rainCtx.font = size + "px monospace";
+
+      for (let i = 0; i < columns; i++) {
+        const char = chars[Math.floor(Math.random() * chars.length)];
+        rainCtx.fillStyle = "#00ff88";
+        rainCtx.fillText(char, i * size, drops[i] * size);
+
+        if (drops[i] * size > height && Math.random() > 0.975) drops[i] = 0;
+        drops[i]++;
+      }
     }
 
     requestAnimationFrame(draw);
   })();
 
-  // Victory particle effects.
+  /* ========================================================
+     Victory particles
+     ======================================================== */
   const fx = $("#fx");
-  const ctx = fx.getContext("2d");
+  const fxCtx = fx.getContext ? fx.getContext("2d") : null;
   let particles = [];
   let particlesRunning = false;
 
   function resizeFx() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    if (!fxCtx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    fx.width = innerWidth * dpr;
-    fx.height = innerHeight * dpr;
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fx.width = Math.round(window.innerWidth * dpr);
+    fx.height = Math.round(window.innerHeight * dpr);
+    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   resizeFx();
-  addEventListener("resize", resizeFx);
+  window.addEventListener("resize", resizeFx);
 
   function burstAt(x, y, count) {
-    if (reduceMotion) return;
+    if (!fxCtx || reduceMotion) return;
 
     const chars = "01{}<>ZENIN";
 
@@ -839,13 +906,12 @@ body.won #rain { opacity: 0.5; }
       const speed = 2 + Math.random() * 6;
 
       particles.push({
-        x, y,
+        x: x,
+        y: y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         life: 1,
-        char: chars[
-          Math.floor(Math.random() * chars.length)
-        ]
+        char: chars[Math.floor(Math.random() * chars.length)]
       });
     }
 
@@ -856,27 +922,28 @@ body.won #rain { opacity: 0.5; }
   }
 
   function animateParticles() {
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
-    particles = particles.filter(p => p.life > 0);
+    fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    particles = particles.filter((p) => p.life > 0);
 
-    particles.forEach(p => {
+    particles.forEach((p) => {
       p.x += p.vx;
       p.y += p.vy;
       p.vy += 0.1;
       p.life -= 0.015;
 
-      ctx.globalAlpha = p.life;
-      ctx.fillStyle = "#00ff88";
-      ctx.font = "15px monospace";
-      ctx.fillText(p.char, p.x, p.y);
+      fxCtx.globalAlpha = Math.max(p.life, 0);
+      fxCtx.fillStyle = "#00ff88";
+      fxCtx.font = "15px monospace";
+      fxCtx.fillText(p.char, p.x, p.y);
     });
 
-    ctx.globalAlpha = 1;
+    fxCtx.globalAlpha = 1;
 
     if (particles.length) {
       requestAnimationFrame(animateParticles);
     } else {
       particlesRunning = false;
+      fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     }
   }
 
