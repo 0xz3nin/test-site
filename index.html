@@ -2,40 +2,191 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Zenin's Website</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZENIN // TERMINAL</title>
 
-    <style>
-        body {
-            background: #0d1117;
-            color: #c9d1d9;
-            font-family: Arial, sans-serif;
-            text-align: center;
-            padding-top: 100px;
-        }
+<style>
+    * {
+        box-sizing: border-box;
+    }
 
-        h1 {
-            color: #58a6ff;
-        }
+    body {
+        margin: 0;
+        background: #050807;
+        color: #00ff88;
+        font-family: "Courier New", monospace;
+        min-height: 100vh;
+        padding: 30px 15px;
+    }
 
-        button {
-            background: #238636;
-            color: white;
-            border: none;
-            padding: 12px 25px;
-            cursor: pointer;
-            border-radius: 5px;
-        }
-    </style>
+    .container {
+        max-width: 650px;
+        margin: auto;
+    }
+
+    header {
+        text-align: center;
+        margin: 40px 0;
+    }
+
+    h1 {
+        font-size: 30px;
+        text-shadow: 0 0 12px #00ff88;
+    }
+
+    .subtitle {
+        color: #638c78;
+        font-size: 13px;
+    }
+
+    .terminal {
+        border: 1px solid #00ff88;
+        padding: 20px;
+        margin-bottom: 25px;
+        background: #080f0c;
+        box-shadow: 0 0 15px #00ff8815;
+    }
+
+    .challenge-title {
+        font-size: 18px;
+        margin-bottom: 15px;
+    }
+
+    .description {
+        color: #9ab5a5;
+        font-size: 13px;
+        margin-bottom: 20px;
+    }
+
+    input {
+        width: 100%;
+        background: #020504;
+        border: 1px solid #176b43;
+        padding: 13px;
+        color: #00ff88;
+        outline: none;
+        font-family: inherit;
+        margin-bottom: 12px;
+    }
+
+    input:focus {
+        border-color: #00ff88;
+        box-shadow: 0 0 8px #00ff8840;
+    }
+
+    button {
+        width: 100%;
+        padding: 12px;
+        background: #00351d;
+        color: #00ff88;
+        border: 1px solid #00ff88;
+        font-family: inherit;
+        cursor: pointer;
+        transition: 0.2s;
+    }
+
+    button:hover {
+        background: #00ff88;
+        color: #000;
+    }
+
+    .result {
+        margin-top: 15px;
+        font-size: 13px;
+        min-height: 18px;
+    }
+
+    .success {
+        color: #00ff88;
+    }
+
+    .error {
+        color: #ff4444;
+    }
+
+    footer {
+        text-align: center;
+        color: #456653;
+        font-size: 11px;
+        margin-top: 45px;
+    }
+</style>
 </head>
 
 <body>
-    <h1>Welcome to my website</h1>
-    <p>My first website hosted with GitHub Pages.</p>
 
-    <button onclick="alert('Hello World!')">
-        Click me
-    </button>
+<div class="container">
+
+    <header>
+        <h1>[ ZENIN // ACCESS ]</h1>
+        <p class="subtitle">UNAUTHORIZED ACCESS IS PROHIBITED</p>
+        <p class="subtitle">TWO CHALLENGES // ONE OBJECTIVE</p>
+    </header>
+
+    <div class="terminal">
+        <div class="challenge-title">> CHALLENGE_01</div>
+
+        <p class="description">
+            First verification stage.<br>
+            Enter the correct answer to proceed.
+        </p>
+
+        <input type="text" id="answer1"
+        placeholder="Enter answer..." autocomplete="off">
+
+        <button onclick="checkAnswer(1)">[ SUBMIT ]</button>
+
+        <div class="result" id="result1"></div>
+    </div>
+
+    <div class="terminal">
+        <div class="challenge-title">> CHALLENGE_02</div>
+
+        <p class="description">
+            Second verification stage.<br>
+            Enter the correct answer to proceed.
+        </p>
+
+        <input type="text" id="answer2"
+        placeholder="Enter answer..." autocomplete="off">
+
+        <button onclick="checkAnswer(2)">[ SUBMIT ]</button>
+
+        <div class="result" id="result2"></div>
+    </div>
+
+    <footer>
+        SYSTEM STATUS: ONLINE<br>
+        ZENIN // CSI
+    </footer>
+
+</div>
+
+<script>
+function checkAnswer(challenge) {
+
+    const answers = {
+        1: "cS1",
+        2: "CSI"
+    };
+
+    const input = document.getElementById("answer" + challenge);
+    const result = document.getElementById("result" + challenge);
+
+    if (input.value.trim() === answers[challenge]) {
+
+        result.textContent = "> ACCESS GRANTED ✓";
+        result.className = "result success";
+
+    } else {
+
+        result.textContent = "> ACCESS DENIED ✗";
+        result.className = "result error";
+
+    }
+}
+</script>
+
 </body>
 </html>
