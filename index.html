@@ -1,12 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020a06">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="ZENIN // ACCESS — a two-stage CTF challenge. Solve both verification stages to unlock the flag.">
+<title>ZENIN // ACCESS — CTF CHALLENGE</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23020a06'/%3E%3Ctext x='8' y='44' font-family='monospace' font-size='34' font-weight='700' fill='%2300ff88'%3E%26gt%3B_%3C/text%3E%3C/svg%3E">
 
+<style>
+/* ==========================================================
+   ZENIN // ACCESS — design tokens
+   ========================================================== */
+:root {
+  --bg:        #020a06;
+  --panel:     rgba(2, 14, 9, 0.86);
+  --green:     #00ff88;
+  --green-dim: #12b86a;
+  --green-soft:#7cf0b8;
+  --line:      rgba(0, 255, 136, 0.35);
+  --red:       #ff4d6d;
+  --amber:     #ffd166;
+  --glow:      0 0 6px rgba(0, 255, 136, 0.55), 0 0 18px rgba(0, 255, 136, 0.25);
+  --mono:      "Courier New", Courier, "Lucida Console", monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(0, 255, 136, 0.10), transparent 55%),
+    var(--bg);
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: 16px;
+  line-height: 1.6;
+  padding:
+    env(safe-area-inset-top)
+    env(safe-area-inset-right)
+    env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+::selection { background: var(--green); color: #02130b; }
+
+:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ==========================================================
+   Background layers: matrix rain, particles, CRT overlay
+   ========================================================== */
+#rain {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 0; pointer-events: none;
+  opacity: 0.26;
+  transition: opacity 1.6s ease;
+}
+body.won #rain { opacity: 0.5; }
+
+#fx {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 40; pointer-events: none;
+}
+
+.crt {
+  position: fixed; inset: 0; z-index: 50; pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,0.16) 3px),
+    radial-gradient(ellipse at center, transparent 62%, rgba(0,0,0,0.55) 100%);
+}
+
+/* ==========================================================
+   Layout
+   ========================================================== */
+.wrap {
+  position: relative; z-index: 1;
+  flex: 1;
+  width: 100%; max-width: 980px;
+  margin: 0 auto;
+  padding: 2.5rem 1rem 1.5rem;
+}
+
+/* ---------- Header ---------- */
+.hero { text-align: center; margin-bottom: 2rem; }
+.hero > * { animation: boot 0.8s ease both; }
+.hero > :nth-child(2) { animation-delay: 0.10s; }
+.hero > :nth-child(3) { animation-delay: 0.22s; }
+.hero > :nth-child(4) { animation-delay: 0.34s; }
+
+.status {
+  display: inline-flex; align-items: center; gap: 0.6rem;
+  margin: 0 0 1.25rem;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 0.8rem; letter-spacing: 0.2em;
+}
+.dot {
+  width: 0.55rem; height: 0.55rem; border-radius: 50%;
+  background: var(--green); box-shadow: 0 0 8px var(--green);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.glitch {
+  position: relative; display: inline-block;
+  margin: 0;
+  font-size: clamp(1.7rem, 7.4vw, 3.8rem);
+  line-height: 1.1; font-weight: 700; letter-spacing: 0.05em;
+  text-shadow: var(--glow);
+}
+.glitch::before, .glitch::after {
+  content: attr(data-text);
+  position: absolute; inset: 0;
+  opacity: 0; pointer-events: none;
+}
+.glitch::before { color: #00ffd0; animation: glitch 7s infinite; }
+.glitch::after  { color: #9dff00; animation: glitch 7s infinite 0.08s; }
+
+.subtitle {
+  margin: 0.6rem 0 0;
+  padding-left: 0.5em; /* balances trailing letter-spacing so it centres optically */
+  font-size: clamp(0.95rem, 3.2vw, 1.2rem);
+  letter-spacing: 0.5em;
+  color: var(--green-dim);
+}
+
+.instruction {
+  max-width: 46ch; margin: 1.4rem auto 0;
+  color: var(--green-soft);
+}
+.cursor {
+  display: inline-block; width: 0.6em; height: 1em; margin-left: 0.2em;
+  vertical-align: text-bottom; background: var(--green);
+  animation: blink 1.1s steps(1) infinite;
+}
+
+/* ---------- Progress ---------- */
+.progress { max-width: 520px; margin: 0 auto 1.75rem; }
+.progress-top {
+  display: flex; justify-content: space-between;
+  margin-bottom: 0.45rem;
+  font-size: 0.85rem; letter-spacing: 0.18em; color: var(--green-dim);
+}
+.progress-top strong { color: var(--green); text-shadow: var(--glow); }
+.segs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.seg {
+  height: 0.65rem;
+  border: 1px solid var(--line);
+  background: rgba(0, 255, 136, 0.04);
+  transition: background 0.5s ease, box-shadow 0.5s ease;
+}
+.seg.on { background: var(--green); box-shadow: var(--glow); }
+
+/* ---------- Challenge cards ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  position: relative;
+  display: flex; flex-direction: column;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: inset 0 0 24px rgba(0, 255, 136, 0.05), 0 0 0 rgba(0, 255, 136, 0);
+  transition: border-color 0.4s ease, box-shadow 0.4s ease, background 0.4s ease;
+}
+.card::before, .card::after {
+  content: ""; position: absolute; width: 14px; height: 14px;
+  border: 2px solid var(--green); pointer-events: none;
+}
+.card::before { top: -2px;    left: -2px;  border-right: 0; border-bottom: 0; }
+.card::after  { bottom: -2px; right: -2px; border-left: 0;  border-top: 0; }
+.card:hover, .card:focus-within {
+  border-color: rgba(0, 255, 136, 0.7);
+  box-shadow: inset 0 0 24px rgba(0, 255, 136, 0.08), 0 0 18px rgba(0, 255, 136, 0.18);
+}
+.card.shake { animation: shake 0.45s ease; }
+
+.card-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 0.75rem; flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.card h2 {
+  margin: 0; font-size: 1.2rem; letter-spacing: 0.12em; text-shadow: var(--glow);
+}
+.tag {
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--line);
+  font-size: 0.72rem; letter-spacing: 0.16em; color: var(--green-dim);
+  transition: background 0.4s ease, color 0.4s ease;
+}
+.desc { margin: 0 0 1.25rem; color: var(--green-soft); }
+
+.entry { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: auto; }
+
+.field {
+  flex: 1 1 200px; min-width: 0;
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.55);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.field:focus-within { border-color: var(--green); box-shadow: var(--glow); }
+.prompt { color: var(--green-dim); user-select: none; }
+.field input {
+  flex: 1; min-width: 0;
+  padding: 0.8rem 0;
+  border: 0; outline: 0; background: transparent;
+  color: var(--green); caret-color: var(--green);
+  font: inherit; font-size: 1rem; /* 16px stops iOS from zooming on focus */
+}
+.field input::placeholder { color: rgba(0, 255, 136, 0.35); }
+.field input:disabled { -webkit-text-fill-color: var(--green); opacity: 0.85; }
+
+.btn {
+  min-height: 2.9rem; min-width: 9.5rem;
+  padding: 0.6rem 1.2rem;
+  border: 1px solid var(--green); border-radius: 0;
+  background: transparent; color: var(--green);
+  font: inherit; font-weight: 700; letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:hover:not(:disabled) { background: var(--green); color: #02130b; box-shadow: var(--glow); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.result {
+  min-height: 1.6em; margin: 0.9rem 0 0;
+  font-size: 0.95rem; font-weight: 700; letter-spacing: 0.14em;
+}
+.result.granted { color: var(--green); text-shadow: var(--glow); }
+.result.denied  { color: var(--red);   text-shadow: 0 0 10px rgba(255, 77, 109, 0.5); }
+.result.warn    { color: var(--amber); }
+
+.card.done {
+  border-color: var(--green);
+  background: linear-gradient(180deg, rgba(0, 255, 136, 0.08), var(--panel));
+  box-shadow: inset 0 0 40px rgba(0, 255, 136, 0.10), 0 0 22px rgba(0, 255, 136, 0.25);
+}
+.card.done .tag { background: var(--green); border-color: var(--green); color: #02130b; font-weight: 700; }
+
+/* ---------- Victory ---------- */
+.victory {
+  position: relative; overflow: hidden;
+  margin-top: 2rem;
+  padding: clamp(1.5rem, 5vw, 3rem) clamp(1rem, 4vw, 2.5rem);
+  text-align: center;
+  scroll-margin-top: 1rem;
+  border: 1px solid var(--green);
+  background: rgba(2, 14, 9, 0.92);
+  box-shadow: 0 0 40px rgba(0, 255, 136, 0.25), inset 0 0 60px rgba(0, 255, 136, 0.08);
+}
+.victory[hidden] { display: none; }
+.victory.show { animation: reveal 1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.victory.show::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+  background: linear-gradient(90deg, transparent, #b8ffe0, transparent);
+  box-shadow: 0 0 18px 4px var(--green);
+  pointer-events: none;
+  animation: sweep 1.4s ease-in 0.1s 1 both;
+}
+.victory-title {
+  margin: 0; font-size: clamp(1.6rem, 6.5vw, 3rem);
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 8px var(--green), 0 0 26px rgba(0, 255, 136, 0.6);
+}
+.victory-title:focus { outline: none; }
+.victory-msg { max-width: 48ch; margin: 0.75rem auto 0; color: var(--green-soft); }
+
+.log {
+  max-width: 420px; min-height: 5.6em;
+  margin: 1.25rem auto 0; padding: 0.6rem 1rem;
+  text-align: left; font: inherit; font-size: 0.85rem; line-height: 1.6;
+  color: var(--green-dim);
+  border-left: 2px solid var(--line);
+  white-space: pre-wrap; word-break: break-word;
+}
+
+.flag-box {
+  display: inline-block; max-width: 100%;
+  margin: 1.25rem 0 1.5rem;
+  padding: 1rem clamp(1rem, 4vw, 2.25rem);
+  border: 1px dashed var(--green);
+  background: rgba(0, 0, 0, 0.55);
+}
+.flag {
+  display: block; min-height: 1.2em;
+  font-size: clamp(1.4rem, 7vw, 2.8rem);
+  font-weight: 700; letter-spacing: 0.06em;
+  color: var(--green);
+  word-break: break-all;
+  user-select: all; -webkit-user-select: all;
+  text-shadow: 0 0 6px #00ff88, 0 0 16px #00ff88, 0 0 36px rgba(0, 255, 136, 0.7);
+  animation: flagGlow 2.4s ease-in-out infinite;
+}
+.btn-big { min-width: 12rem; min-height: 3.2rem; font-size: 1.05rem; }
+
+.copy-msg {
+  min-height: 1.6em; margin: 0.9rem 0 0;
+  font-weight: 700; letter-spacing: 0.14em;
+}
+.copy-msg.ok   { color: var(--green); text-shadow: var(--glow); animation: pop 0.4s ease; }
+.copy-msg.fail { color: var(--red); }
+
+/* ---------- Footer ---------- */
+.foot {
+  position: relative; z-index: 1;
+  margin-top: 2rem; padding: 1.25rem 1rem 1.5rem;
+  text-align: center;
+  border-top: 1px solid var(--line);
+  background: rgba(2, 10, 6, 0.88);
+  font-size: 0.78rem; letter-spacing: 0.18em; color: var(--green-dim);
+}
+.foot p { margin: 0.15rem 0; }
+.foot .brand { color: var(--green); font-weight: 700; }
+
+.noscript { text-align: center; color: var(--amber); }
+
+/* ==========================================================
+   Animations
+   ========================================================== */
+@keyframes boot   { from { opacity: 0; } 40% { opacity: 0.6; } 55% { opacity: 0.2; } to { opacity: 1; } }
+@keyframes pulse  { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+@keyframes blink  { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes shake  {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); } 40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); } 80% { transform: translateX(3px); }
+}
+@keyframes glitch {
+  0%, 92%, 100% { opacity: 0; transform: none; clip-path: inset(0 0 0 0); }
+  93% { opacity: 0.9; transform: translate(-3px, 0); clip-path: inset(10% 0 60% 0); }
+  95% { opacity: 0.9; transform: translate(3px, 0);  clip-path: inset(55% 0 15% 0); }
+  97% { opacity: 0.9; transform: translate(-2px, 0); clip-path: inset(30% 0 40% 0); }
+  99% { opacity: 0; }
+}
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); filter: blur(8px); }
+  to   { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes sweep  { from { top: 0; opacity: 1; } to { top: 100%; opacity: 0; } }
+@keyframes flagGlow {
+  0%, 100% { text-shadow: 0 0 6px #00ff88, 0 0 16px #00ff88, 0 0 36px rgba(0, 255, 136, 0.7); }
+  50%      { text-shadow: 0 0 10px #00ff88, 0 0 28px #00ff88, 0 0 64px rgba(0, 255, 136, 0.95); }
+}
+@keyframes pop { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* ==========================================================
+   Responsive
+   ========================================================== */
+@media (max-width: 480px) {
+  .wrap { padding-top: 1.75rem; }
+  .card { padding: 1rem; }
+  .btn  { flex: 1 1 100%; }
+  .subtitle { letter-spacing: 0.35em; padding-left: 0.35em; }
+  .foot { letter-spacing: 0.1em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+</style>
+</head>
+
+<body>
+<canvas id="rain" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="crt" aria-hidden="true"></div>
+
+<main class="wrap">
+
+  <!-- ===== Header ===== -->
+  <header class="hero">
+    <p class="status"><span class="dot" aria-hidden="true"></span>SYSTEM ONLINE</p>
+    <h1 class="glitch" data-text="ZENIN // ACCESS">ZENIN // ACCESS</h1>
+    <p class="subtitle">CTF CHALLENGE</p>
+    <p class="instruction">Complete both challenges to unlock the flag.<span class="cursor" aria-hidden="true"></span></p>
+  </header>
+
+  <noscript><p class="noscript">JavaScript is required to run this challenge.</p></noscript>
+
+  <!-- ===== Progress ===== -->
+  <section class="progress" aria-label="Challenge progress">
+    <div class="progress-top">
+      <span>PROGRESS</span>
+      <strong id="progressText" aria-live="polite">0/2</strong>
+    </div>
+    <div class="segs" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0" aria-label="Challenges completed">
+      <div class="seg"></div>
+      <div class="seg"></div>
+    </div>
+  </section>
+
+  <!-- ===== Challenges ===== -->
+  <section class="grid" aria-label="Challenges">
+
+    <article class="card" data-id="1">
+      <div class="card-head">
+        <h2>CHALLENGE_01</h2>
+        <span class="tag">PENDING</span>
+      </div>
+      <p class="desc">First verification stage. Enter the correct answer to proceed.</p>
+      <form class="entry" autocomplete="off" novalidate>
+        <label class="sr-only" for="answer1">Answer for CHALLENGE_01</label>
+        <div class="field">
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="answer1" type="text" placeholder="enter answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        </div>
+        <button class="btn" type="submit">[ SUBMIT ]</button>
+      </form>
+      <p class="result" role="status" aria-live="polite"></p>
+    </article>
+
+    <article class="card" data-id="2">
+      <div class="card-head">
+        <h2>CHALLENGE_02</h2>
+        <span class="tag">PENDING</span>
+      </div>
+      <p class="desc">Second verification stage. Enter the correct answer to proceed.</p>
+      <form class="entry" autocomplete="off" novalidate>
+        <label class="sr-only" for="answer2">Answer for CHALLENGE_02</label>
+        <div class="field">
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="answer2" type="text" placeholder="enter answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        </div>
+        <button class="btn" type="submit">[ SUBMIT ]</button>
+      </form>
+      <p class="result" role="status" aria-live="polite"></p>
+    </article>
+
+  </section>
+
+  <!-- ===== Victory (hidden until both challenges are solved) ===== -->
+  <section class="victory" id="victory" hidden aria-labelledby="victoryTitle">
+    <h2 class="victory-title" id="victoryTitle" tabindex="-1">CONGRATULATIONS!</h2>
+    <p class="victory-msg">You successfully completed all challenges. Your skills have been verified.</p>
+    <pre class="log" id="log" aria-hidden="true"></pre>
+    <div class="flag-box">
+      <code class="flag" id="flag" aria-busy="true"></code>
+    </div>
+    <div>
+      <button class="btn btn-big" id="copyBtn" type="button">[ COPY FLAG ]</button>
+      <p class="copy-msg" id="copyMsg" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <p class="brand">ZENIN // CSI</p>
+  <p>SYSTEM STATUS: ONLINE</p>
+  <p>UNAUTHORIZED ACCESS IS PROHIBITED</p>
+</footer>
+
+<script>
 (function () {
   "use strict";
 
-  const SUPABASE_URL =
-    "https://gznkhobtkykspuqntzpq.supabase.co";
-
+  const SUPABASE_URL = "https://gznkhobtkykspuqntzpq.supabase.co";
   const SUPABASE_KEY = "sb_publishable_8HXlC6kFjVUrlMYiLOkYeQ_14DCupTp";
-
   const FLAG_SESSION_KEY = "zenin_ctf_session";
 
   const reduceMotion = window.matchMedia(
@@ -44,11 +523,7 @@
       Number(completed[1]) + Number(completed[2]);
 
     progressText.textContent = count + "/2";
-
-    progressBar.setAttribute(
-      "aria-valuenow",
-      String(count)
-    );
+    progressBar.setAttribute("aria-valuenow", String(count));
 
     segments.forEach((segment, index) => {
       segment.classList.toggle("on", index < count);
@@ -64,14 +539,19 @@
 
     card.classList.add("done");
 
-    $(".tag", card).textContent = "COMPLETED ✓";
-
-    $("input", card).disabled = true;
-    $("button", card).disabled = true;
-
+    const tag = $(".tag", card);
+    const input = $("input", card);
+    const button = $("button", card);
     const result = $(".result", card);
-    result.className = "result granted";
-    result.textContent = "ACCESS GRANTED ✓";
+
+    if (tag) tag.textContent = "COMPLETED ✓";
+    if (input) input.disabled = true;
+    if (button) button.disabled = true;
+
+    if (result) {
+      result.className = "result granted";
+      result.textContent = "ACCESS GRANTED ✓";
+    }
   }
 
   async function checkAnswer(challenge, answer) {
@@ -85,13 +565,18 @@
         },
         body: JSON.stringify({
           challenge: Number(challenge),
-          answer: answer,
+          answer,
           session_id: sessionId
         })
       }
     );
 
-    const data = await response.json();
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error("The server returned an invalid response.");
+    }
 
     if (!response.ok) {
       throw new Error(data.error || "Server error");
@@ -107,6 +592,8 @@
     const input = $("input", card);
     const button = $("button", card);
     const result = $(".result", card);
+
+    if (!form || !input || !button || !result) return;
 
     form.addEventListener("submit", async event => {
       event.preventDefault();
@@ -129,13 +616,11 @@
       try {
         const data = await checkAnswer(id, answer);
 
-        completed[1] = data.challenge_1;
-        completed[2] = data.challenge_2;
+        completed[1] = Boolean(data.challenge_1);
+        completed[2] = Boolean(data.challenge_2);
 
         [1, 2].forEach(number => {
-          if (completed[number]) {
-            markCompleted(number);
-          }
+          if (completed[number]) markCompleted(number);
         });
 
         updateProgress();
@@ -159,16 +644,12 @@
           flagValue = data.flag;
           showVictory();
         }
-
       } catch (error) {
         result.className = "result denied";
-        result.textContent =
-          "> CONNECTION ERROR — TRY AGAIN";
-
-        console.error(error);
-
+        result.textContent = "> CONNECTION ERROR — TRY AGAIN";
+        console.error("Challenge verification failed:", error);
       } finally {
-        button.disabled = completed[id];
+        button.disabled = Boolean(completed[id]);
       }
     });
   });
@@ -178,7 +659,6 @@
     if (won || !flagValue) return;
 
     won = true;
-
     victory.hidden = false;
     document.body.classList.add("won");
 
@@ -193,7 +673,8 @@
     ];
 
     if (reduceMotion) {
-      log.textContent = lines.join("\n");
+      log.textContent = lines.join("
+");
       flagElement.textContent = flagValue;
       flagElement.setAttribute("aria-busy", "false");
     } else {
@@ -213,7 +694,6 @@
         behavior: reduceMotion ? "auto" : "smooth",
         block: "center"
       });
-
       victoryTitle.focus({ preventScroll: true });
     }, 150);
   }
@@ -238,7 +718,8 @@
           log.textContent += line[charIndex++];
           setTimeout(tick, 15);
         } else {
-          log.textContent += "\n";
+          log.textContent += "
+";
           lineIndex++;
           charIndex = 0;
           setTimeout(tick, 200);
@@ -255,7 +736,6 @@
 
     try {
       await navigator.clipboard.writeText(flagValue);
-
       copyMsg.className = "copy-msg ok";
       copyMsg.textContent = "FLAG COPIED SUCCESSFULLY!";
 
@@ -264,7 +744,6 @@
         window.innerHeight / 2,
         30
       );
-
     } catch {
       copyMsg.className = "copy-msg fail";
       copyMsg.textContent =
@@ -311,7 +790,6 @@
     function draw() {
       ctx.fillStyle = "rgba(2,10,6,0.12)";
       ctx.fillRect(0, 0, width, height);
-
       ctx.font = size + "px monospace";
 
       drops.forEach((drop, i) => {
@@ -339,6 +817,7 @@
   const fx = $("#fx");
   const ctx = fx.getContext("2d");
   let particles = [];
+  let particlesRunning = false;
 
   function resizeFx() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -372,15 +851,14 @@
       });
     }
 
-    if (!particles.running) {
-      particles.running = true;
+    if (!particlesRunning) {
+      particlesRunning = true;
       requestAnimationFrame(animateParticles);
     }
   }
 
   function animateParticles() {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-
     particles = particles.filter(p => p.life > 0);
 
     particles.forEach(p => {
@@ -400,10 +878,12 @@
     if (particles.length) {
       requestAnimationFrame(animateParticles);
     } else {
-      particles.running = false;
+      particlesRunning = false;
     }
   }
 
   updateProgress();
-
 })();
+</script>
+</body>
+</html>
